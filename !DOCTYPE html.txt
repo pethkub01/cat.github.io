@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบเลือกชมรมออนไลน์</title>
+    <!-- Bootstrap 5 CDN for formal and responsive styling -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- PapaParse CDN for easy CSV parsing (simulated data) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600&display=swap');
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: #f8f9fa;
+        }
+        .header-bg {
+            background-color: #007bff; /* Primary Blue for formal look */
+            color: white;
+            padding: 20px 0;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .card {
+            border: none;
+            border-radius: 12px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
+        }
+        .btn-primary {
+            background-color: #007bff;
+            border-color: #007bff;
+            transition: all 0.3s ease;
+        }
+        .btn-primary:hover {
+            background-color: #0056b3;
+            border-color: #0056b3;
+        }
+        .club-list-container {
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 15px;
+        }
+        /* Custom modal styles to replace alert() */
+        .custom-modal {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            z-index: 1050;
+            display: none; /* Hidden by default */
+            max-width: 400px;
+            text-align: center;
+        }
+        .custom-modal-backdrop {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1040;
+            display: none;
+        }
+        #loadingOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">กำลังโหลด...</span>
+        </div>
+        <div class="ms-3 text-primary">กำลังเชื่อมต่อฐานข้อมูล...</div>
+    </div>
+    
+    <!-- Custom Modal for Notifications (Replacing alert()) -->
+    <div id="customModal" class="custom-modal">
+        <h5 id="modalTitle" class="modal-title text-danger mb-3">Error</h5>
+        <p id="modalBody" class="mb-4">An error occurred.</p>
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="hideModal()">ปิด</button>
+    </div>
+    <div id="customModalBackdrop" class="custom-modal-backdrop" onclick="hideModal()"></div>
+
+
+    <header class="header-bg">
+        <div class="container text-center">
+            <h1>ระบบลงทะเบียนเลือกชมรมออนไลน์</h1>
+            <p class="lead mb-0">ปีการศึกษา 25XX | จัดทำโดยคณะกรรมการนักเรียน</p>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- User Info for Real-time App -->
+        <div class="text-center mb-3 p-2 bg-light rounded shadow-sm">
+            <p class="mb-0 small text-muted">สถานะ: <span id="authStatus" class="fw-bold text-success">เชื่อมต่อฐานข้อมูลแล้ว</span> | ID ผู้ใช้งาน: <span id="currentUserId" class="fw-bold text-dark">N/A</span></p>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <ul class="nav nav-pills mb-4 justify-content-center" id="pills-tab" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="pills-form-tab" data-bs-toggle="pill" data-bs-target="#pills-form" type="button" role="tab" aria-controls="pills-form" aria-selected="true" onclick="changeView('form')">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" class="bi bi-person-lines-fill me-2" viewBox="0 0 16 16">
+                      <path d="M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6m-5 6s-1 0-1-1 1-4 6-4 6 3 6 4-1 1-1 1zM11 5.5a.5.5 0 0 1 .5-.5h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1-.5-.5m.5 2.5a.5.5 0 0 0 0 1h4a.5.5 0 0 0 0-1zm-.5 4a.5.5 0 0 1 .5-.5h4a.5.5 0 0 1 0 1h-4a.5.5 0 0 1-.5-.5"/>
+                    </svg>
+                    แบบฟอร์มลงทะเบียน
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="pills-results-tab" data-bs-toggle="pill" data-bs-target="#pills-results" type="button" role="tab" aria-controls="pills-results" aria-selected="false" onclick="changeView('results')">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" class="bi bi-list-columns-reverse me-2" viewBox="0 0 16 16">
+                      <path fill-rule="evenodd" d="M0 2a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1zm9 0h6v3H9zm6 4v7H9V6zm-8 0v7H1V6zM1 2v3h7V2z"/>
+                    </svg>
+                    ผลการลงทะเบียน
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="pills-tabContent">
+            <!-- 1. Selection Form View -->
+            <div class="tab-pane fade show active" id="pills-form" role="tabpanel" aria-labelledby="pills-form-tab" tabindex="0">
+                <div class="row justify-content-center">
+                    <div class="col-lg-8">
+                        <div class="card p-4">
+                            <h2 class="card-title text-center text-primary mb-4">กรอกข้อมูลเพื่อลงทะเบียนชมรม</h2>
+                            <form id="clubSelectionForm">
+                                <div class="mb-3">
+                                    <label for="studentName" class="form-label fw-bold">ชื่อ-นามสกุล นักเรียน</label>
+                                    <input type="text" class="form-control" id="studentName" required placeholder="เช่น นายสมชาย ใจดี">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="studentId" class="form-label fw-bold">รหัสนักเรียน (5 หลัก)</label>
+                                    <input type="text" class="form-control" id="studentId" required pattern="\d{5}" maxlength="5" placeholder="เช่น 12345">
+                                </div>
+                                <div class="mb-4">
+                                    <label for="clubSelect" class="form-label fw-bold">เลือกชมรมที่ต้องการ</label>
+                                    <select class="form-select" id="clubSelect" required>
+                                        <option value="" disabled selected>--- กรุณาเลือกชมรม ---</option>
+                                    </select>
+                                    <div class="form-text">สามารถเลือกได้เพียง 1 ชมรมเท่านั้น</div>
+                                </div>
+
+                                <button type="submit" class="btn btn-primary w-100 py-2" id="submitButton">ยืนยันการลงทะเบียน</button>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="col-lg-4 mt-4 mt-lg-0">
+                        <div class="card p-4">
+                            <h5 class="card-title text-primary">รายละเอียดชมรม</h5>
+                            <div class="club-list-container">
+                                <div id="clubListInfo">
+                                    <!-- Club list/capacity info will be injected here -->
+                                    <p class="text-center text-muted">กำลังโหลดข้อมูลชมรม...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Result Display View -->
+            <div class="tab-pane fade" id="pills-results" role="tabpanel" aria-labelledby="pills-results-tab" tabindex="0">
+                <div class="card p-4">
+                    
+                    <!-- AI Summary Section -->
+                    <div class="mb-4 p-3 bg-light border rounded" id="geminiSummary">
+                        <h5 class="text-secondary mb-3">การวิเคราะห์ข้อมูลการลงทะเบียนโดย AI</h5>
+                        <p id="summaryText" class="mb-0 text-muted">กดปุ่ม "✨ สรุปผลด้วย AI" เพื่อสร้างรายงานสรุปผลการลงทะเบียนปัจจุบัน</p>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <h2 class="card-title text-primary mb-0">ตารางผลการลงทะเบียนทั้งหมด (Real-time)</h2>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button class="btn btn-warning" id="summarizeButton" onclick="generateEnrollmentSummary()">
+                                ✨ สรุปผลด้วย AI
+                            </button>
+                            <button class="btn btn-success" onclick="exportSelectionsToCSV()">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-file-earmark-spreadsheet-fill me-2" viewBox="0 0 16 16">
+                                  <path d="M9.293 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.707A1 1 0 0 0 13.707 4L10 .293A1 1 0 0 0 9.293 0M9.5 3.5v-2l3 3h-2a1 1 0 0 1-1-1M3 9h10v1H3zm0 2h10v1H3zm0 2h10v1H3z"/>
+                                </svg>
+                                ส่งออกไฟล์ CSV
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="table-responsive">
+                        <table class="table table-hover table-striped" id="resultsTable">
+                            <thead>
+                                <tr class="table-primary">
+                                    <th scope="col">#</th>
+                                    <th scope="col">ชื่อ-นามสกุล</th>
+                                    <th scope="col">รหัสนักเรียน</th>
+                                    <th scope="col">รหัสชมรม</th>
+                                    <th scope="col">ชื่อชมรมที่เลือก</th>
+                                </tr>
+                            </thead>
+                            <tbody id="resultsTableBody">
+                                <!-- Results will be injected here -->
+                                <tr><td colspan="5" class="text-center text-muted">กำลังดึงข้อมูลการลงทะเบียน...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script type="module">
+        // --- Firebase Imports ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, addDoc, onSnapshot, collection, query, where, getDocs, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Gemini API Setup ---
+        const apiKey = ""; // Canvas will automatically provide this
+        const apiUrlText = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        const apiUrlTTS = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+        
+        // --- Global State & Data Config ---
+        let clubs = []; // Array to store club data objects (now loaded from Google Sheet)
+        let selectionData = []; // Array to store student selection records (from Firestore)
+        let audioContext; 
+
+        // Firebase Instances
+        let db;
+        let auth;
+        let appId;
+        let currentUserId = 'N/A';
+        let isAuthReady = false;
+
+        // =========================================================================================
+        // ** CONFIGURATION REQUIRED: Google Sheet CSV Link Setup **
+        // 
+        // 1. Publish your Google Sheet to the web as CSV (File > Share > Publish to the web).
+        // 2. Replace the placeholders below with your actual Spreadsheet ID and GID (Sheet ID).
+        // =========================================================================================
+        const GOOGLE_SHEET_TEMPLATE_ID = "YOUR_SPREADSHEET_ID_HERE"; // <<<<<<< REPLACE ME
+        const GOOGLE_SHEET_TEMPLATE_GID = "YOUR_SHEET_GID_HERE";    // <<<<<<< REPLACE ME
+        
+        // Hardcoded Fallback Data (used if Google Sheet configuration is missing or fails)
+        const FALLBACK_CLUB_CSV_DATA = `ClubID,ClubName,Capacity,Description
+C001,ชมรมเทคโนโลยีและนวัตกรรม,50,พัฒนาทักษะด้าน coding และ AI
+C002,ชมรมศิลปะการแสดง,30,ฝึกซ้อมการแสดงละครเวทีและดนตรี
+C003,ชมรมกีฬาแบดมินตัน,40,ฝึกฝนทักษะแบดมินตันและออกกำลังกาย
+C004,ชมรมภาษาต่างประเทศ,35,ฝึกภาษาอังกฤษและญี่ปุ่นผ่านกิจกรรม
+C005,ชมรมนักคิดและนักเขียน,25,ฝึกทักษะการเขียนเชิงวิเคราะห์และสร้างสรรค์`;
+
+
+        // --- Utility Functions (Modal & Error Handling) ---
+
+        /**
+         * Custom Modal Function (replaces alert())
+         * @param {string} title - Modal title
+         * @param {string} message - Modal body message
+         * @param {boolean} isError - True if it's an error (red title)
+         */
+        window.showModal = function(title, message, isError = false) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalBody').textContent = message;
+            const titleElement = document.getElementById('modalTitle');
+            if (isError) {
+                titleElement.classList.remove('text-primary');
+                titleElement.classList.add('text-danger');
+            } else {
+                titleElement.classList.remove('text-danger');
+                titleElement.classList.add('text-primary');
+            }
+            document.getElementById('customModal').style.display = 'block';
+            document.getElementById('customModalBackdrop').style.display = 'block';
+        }
+
+        window.hideModal = function() {
+            document.getElementById('customModal').style.display = 'none';
+            document.getElementById('customModalBackdrop').style.display = 'none';
+        }
+
+        // --- TTS Utility Functions (same as previous) ---
+
+        function base64ToArrayBuffer(base64) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        function pcmToWav(pcm16, sampleRate) {
+            const buffer = new ArrayBuffer(44 + pcm16.length * 2);
+            const view = new DataView(buffer);
+
+            /* RIFF identifier */
+            view.setUint32(0, 0x52494646, false); // 'RIFF'
+            /* file length */
+            view.setUint32(4, 36 + pcm16.length * 2, true);
+            /* RIFF type */
+            view.setUint32(8, 0x57415645, false); // 'WAVE'
+            /* format chunk identifier */
+            view.setUint32(12, 0x666d7420, false); // 'fmt '
+            /* format chunk length */
+            view.setUint32(16, 16, true);
+            /* sample format (raw) */
+            view.setUint16(20, 1, true); // PCM = 1
+            /* channel count */
+            view.setUint16(22, 1, true); // Mono
+            /* sample rate */
+            view.setUint32(24, sampleRate, true);
+            /* byte rate (sample rate * block align) */
+            view.setUint32(28, sampleRate * 2, true);
+            /* block align (channels * bytes per sample) */
+            view.setUint16(32, 2, true);
+            /* bits per sample */
+            view.setUint16(34, 16, true);
+            /* data chunk identifier */
+            view.setUint32(36, 0x64617461, false); // 'data'
+            /* data chunk length */
+            view.setUint32(40, pcm16.length * 2, true);
+            
+            // Write PCM data
+            let offset = 44;
+            for (let i = 0; i < pcm16.length; i++) {
+                view.setInt16(offset, pcm16[i], true);
+                offset += 2;
+            }
+
+            return new Blob([view], { type: 'audio/wav' });
+        }
+
+
+        // --- Firebase Setup (same as previous) ---
+
+        async function setupFirebase() {
+            try {
+                // Global variables are provided by the canvas environment
+                const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+                const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+                if (!firebaseConfig.apiKey) {
+                    console.error("Firebase configuration missing.");
+                    document.getElementById('authStatus').textContent = "ข้อผิดพลาดการกำหนดค่า Firebase";
+                    document.getElementById('authStatus').classList.remove('text-success');
+                    document.getElementById('authStatus').classList.add('text-danger');
+                    return;
+                }
+
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // Set debug logging for Firestore
+                setLogLevel('debug');
+
+                document.getElementById('authStatus').textContent = "กำลังตรวจสอบสิทธิ์...";
+
+                // Handle Authentication
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        currentUserId = user.uid;
+                        document.getElementById('currentUserId').textContent = currentUserId;
+                        document.getElementById('authStatus').textContent = "เชื่อมต่อและยืนยันตัวตนแล้ว";
+                        document.getElementById('authStatus').classList.remove('text-danger');
+                        document.getElementById('authStatus').classList.add('text-success');
+                        isAuthReady = true;
+                        
+                        // 4. Start listening for data once authenticated
+                        listenForEnrollments();
+
+                    } else {
+                        // Sign in if no user is found
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    }
+                    // Hide loading overlay after auth attempt/completion
+                    document.getElementById('loadingOverlay').style.display = 'none';
+                });
+
+            } catch (error) {
+                console.error("Error setting up Firebase:", error);
+                document.getElementById('authStatus').textContent = "ข้อผิดพลาดในการเชื่อมต่อ (Auth)";
+                document.getElementById('authStatus').classList.remove('text-success');
+                document.getElementById('authStatus').classList.add('text-danger');
+                document.getElementById('loadingOverlay').style.display = 'none';
+                showModal('ข้อผิดพลาดร้ายแรง', 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้ กรุณาลองใหม่อีกครั้ง', true);
+            }
+        }
+
+        // --- Data Fetching & Parsing ---
+        
+        /**
+         * Central function to parse CSV text into club array.
+         * @param {string} csvText - The CSV content.
+         */
+        function parseCSVData(csvText) {
+             Papa.parse(csvText, {
+                header: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    clubs = results.data.map(club => ({
+                        ...club,
+                        // Ensure capacity is parsed as an integer, defaulting to 0 if invalid
+                        Capacity: parseInt(club.Capacity, 10) || 0, 
+                        currentEnrollment: 0 
+                    })).filter(club => club.ClubID && club.ClubName); // Filter out rows with missing vital data
+
+                    console.log("Clubs Loaded:", clubs);
+                    // The rest of the rendering is handled by the onSnapshot listener after auth is ready
+                }
+            });
+        }
+
+        /**
+         * Fetches and parses the club data from the published Google Sheet CSV link.
+         * Falls back to hardcoded data if configuration is missing or fetch fails.
+         */
+        async function initializeClubs() {
+            // Check if the user has updated the placeholder
+            if (GOOGLE_SHEET_TEMPLATE_ID === 'YOUR_SPREADSHEET_ID_HERE') {
+                console.warn("Using fallback data. Please update GOOGLE_SHEET_TEMPLATE_ID and GOOGLE_SHEET_TEMPLATE_GID in the code to connect to your actual Google Sheet.");
+                parseCSVData(FALLBACK_CLUB_CSV_DATA);
+                return;
+            }
+
+            // Construct the final URL for CSV export from Google Sheet
+            const finalUrl = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_TEMPLATE_ID}/gviz/tq?tqx=out:csv&gid=${GOOGLE_SHEET_TEMPLATE_GID}`;
+            
+            try {
+                // Fetch external CSV data
+                const response = await fetch(finalUrl);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const csvText = await response.text();
+                parseCSVData(csvText);
+
+            } catch (error) {
+                console.error("Failed to fetch data from Google Sheet:", error);
+                showModal('ข้อผิดพลาดการดึงข้อมูล', 'ไม่สามารถเชื่อมต่อ Google Sheet ได้ กรุณาตรวจสอบ ID และการตั้งค่าเผยแพร่เป็นเว็บ', true);
+                
+                // Use hardcoded data as a last resort fallback
+                parseCSVData(FALLBACK_CLUB_CSV_DATA);
+            }
+        }
+
+
+        // --- Firestore Real-time Listener (same as previous) ---
+
+        function listenForEnrollments() {
+            if (!db || !appId) return;
+
+            // Public Collection Path for shared data: /artifacts/{appId}/public/data/club_enrollments
+            const enrollmentsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'club_enrollments');
+
+            // Use onSnapshot for real-time updates
+            onSnapshot(enrollmentsCollectionRef, (snapshot) => {
+                selectionData = [];
+                snapshot.forEach((doc) => {
+                    const data = doc.data();
+                    // Ensure the document structure is valid before adding
+                    if (data.StudentID && data.ClubID) {
+                        selectionData.push({ ...data, id: doc.id });
+                    }
+                });
+                
+                // Rerender UI based on new selectionData (real-time update)
+                renderClubOptions();
+                renderClubListInfo();
+                renderResultsTable();
+
+            }, (error) => {
+                console.error("Error listening to Firestore:", error);
+                showModal('ข้อผิดพลาด Real-time', 'ไม่สามารถดึงข้อมูลการลงทะเบียนล่าสุดได้', true);
+            });
+        }
+
+        // --- Rendering Functions (same as previous) ---
+
+        function renderClubOptions() {
+            const selectElement = document.getElementById('clubSelect');
+            selectElement.innerHTML = '<option value="" disabled selected>--- กรุณาเลือกชมรม ---</option>'; // Reset
+            
+            clubs.forEach(club => {
+                // Calculate remaining capacity from the real-time selectionData
+                const enrolledCount = selectionData.filter(s => s.ClubID === club.ClubID).length;
+                club.currentEnrollment = enrolledCount;
+                const remaining = club.Capacity - enrolledCount;
+                const disabled = remaining <= 0 ? 'disabled' : '';
+                const capacityText = remaining <= 0 ? ' (เต็มแล้ว)' : ` (เหลือ ${remaining} ที่)`;
+
+                const option = document.createElement('option');
+                option.value = club.ClubID;
+                option.textContent = `${club.ClubName} ${capacityText}`;
+                if (disabled) {
+                    option.setAttribute('disabled', 'disabled');
+                }
+                selectElement.appendChild(option);
+            });
+        }
+
+        /**
+         * Renders the club list and capacity information, including the TTS button.
+         */
+        function renderClubListInfo() {
+            const infoElement = document.getElementById('clubListInfo');
+            let html = '';
+
+            if (clubs.length === 0) {
+                infoElement.innerHTML = '<p class="text-center text-muted">กำลังโหลดข้อมูลชมรม...</p>';
+                return;
+            }
+
+            clubs.forEach(club => {
+                const remaining = club.Capacity - club.currentEnrollment;
+                const statusClass = remaining > 0 ? 'text-success' : 'text-danger';
+                
+                // Updated HTML to include TTS button
+                html += `
+                    <div class="mb-3 p-2 border-bottom d-flex justify-content-between align-items-start">
+                        <div>
+                            <h6 class="fw-bold mb-0">${club.ClubName} (${club.ClubID})</h6>
+                            <p class="mb-1 small">${club.Description}</p>
+                            <p class="mb-0 small">ความจุ: ${club.Capacity} | ลงทะเบียน: ${club.currentEnrollment} | สถานะ: <span class="${statusClass}">${remaining > 0 ? 'ว่าง' : 'เต็ม'} (${remaining})</span></p>
+                        </div>
+                        <button class="btn btn-sm btn-outline-info ms-2 flex-shrink-0" onclick="playClubDescription('${club.ClubID}', event)" title="อ่านรายละเอียดชมรม ✨">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-volume-up-fill" viewBox="0 0 16 16">
+                                <path d="M11.536 14.01c-.815.748-1.745 1.185-2.67.669-1.07-.63-1.85-2.15-1.92-4.04H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h6.29c.067-1.89 0-3.41.92-4.04 1.57-.75 2.5 0 3.32.748l.748.815c.068-.06.14-.117.218-.17s.16-.134.254-.23c.334-.33.72-.572 1.107-.723.364-.14.73-.207 1.096-.242.368-.035.736-.05 1.104-.045.368.005.736.02 1.104.045.366.035.732.102 1.096.242.387.15.773.393 1.107.723.094.096.176.177.254.23s.15.117.218.17l.748-.815c.815-.748 1.745-1.185 2.67-.669 1.07.63 1.85 2.15 1.92 4.04H13a1 1 0 0 1-1 1v2a1 1 0 0 1 1-1h1.536c.067 1.89 0 3.41-.92 4.04-1.57.75-2.5 0-3.32-.748l-.748-.815z"/>
+                            </svg>
+                        </button>
+                    </div>
+                `;
+            });
+            infoElement.innerHTML = html;
+        }
+
+        function renderResultsTable() {
+            const tableBody = document.getElementById('resultsTableBody');
+            tableBody.innerHTML = ''; // Clear previous results
+
+            if (selectionData.length === 0) {
+                tableBody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">ยังไม่มีข้อมูลการลงทะเบียน</td></tr>';
+                return;
+            }
+
+            // Sort data by StudentID for consistency
+            const sortedData = [...selectionData].sort((a, b) => a.StudentID.localeCompare(b.StudentID));
+
+            sortedData.forEach((selection, index) => {
+                const row = tableBody.insertRow();
+                row.innerHTML = `
+                    <th scope="row">${index + 1}</th>
+                    <td>${selection.StudentName}</td>
+                    <td>${selection.StudentID}</td>
+                    <td>${selection.ClubID}</td>
+                    <td>${selection.ClubName}</td>
+                `;
+            });
+        }
+
+        // --- Core Application Logic (Form Submission & Export) ---
+
+        document.getElementById('clubSelectionForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            // ... (Form submission logic remains the same) ...
+            if (!isAuthReady) {
+                showModal('กำลังเชื่อมต่อ', 'กำลังรอการเชื่อมต่อกับฐานข้อมูล กรุณาลองใหม่อีกครั้งในไม่กี่วินาที', true);
+                return;
+            }
+
+            const submitButton = document.getElementById('submitButton');
+            submitButton.disabled = true;
+            submitButton.textContent = 'กำลังดำเนินการ...';
+
+            const studentName = document.getElementById('studentName').value.trim();
+            const studentId = document.getElementById('studentId').value.trim();
+            const clubId = document.getElementById('clubSelect').value;
+
+            const selectedClub = clubs.find(c => c.ClubID === clubId);
+
+            try {
+                // 1. Validation: Check if student has already registered (Firestore Query)
+                const isStudentRegistered = selectionData.some(s => s.StudentID === studentId);
+                
+                if (isStudentRegistered) {
+                    showModal('ลงทะเบียนไม่สำเร็จ', `รหัสนักเรียน ${studentId} ได้ทำการลงทะเบียนไปแล้ว`, true);
+                    return;
+                }
+
+                // 2. Validation: Check capacity 
+                if (!selectedClub || selectedClub.currentEnrollment >= selectedClub.Capacity) {
+                    showModal('ลงทะเบียนไม่สำเร็จ', `ชมรม ${selectedClub.ClubName} เต็มแล้ว หรือไม่สามารถเลือกได้`, true);
+                    return;
+                }
+                
+                // 3. Process Enrollment - Save to Firestore
+                const newSelection = {
+                    StudentName: studentName,
+                    StudentID: studentId,
+                    ClubID: clubId,
+                    ClubName: selectedClub.ClubName,
+                    timestamp: new Date().toISOString()
+                };
+
+                const enrollmentsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'club_enrollments');
+                await addDoc(enrollmentsCollectionRef, newSelection);
+                
+                // The UI will be updated automatically by onSnapshot callback
+                
+                // 4. Success Message and Form Reset
+                showModal('ลงทะเบียนสำเร็จ!', `คุณ ${studentName} (ID: ${studentId}) ได้ลงทะเบียนชมรม ${selectedClub.ClubName} เรียบร้อยแล้ว`, false);
+                this.reset(); // Clear the form fields
+
+            } catch (error) {
+                console.error("Error during registration:", error);
+                showModal('ลงทะเบียนไม่สำเร็จ', 'เกิดข้อผิดพลาดในการบันทึกข้อมูล กรุณาลองใหม่อีกครั้ง', true);
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'ยืนยันการลงทะเบียน';
+            }
+        });
+
+        function changeView(view) {
+             // Data update is handled by onSnapshot, so no need to explicitly call renderResultsTable() here
+        }
+
+        function exportSelectionsToCSV() {
+            // ... (Export logic remains the same) ...
+            if (selectionData.length === 0) {
+                showModal('การส่งออกข้อมูล', 'ไม่มีข้อมูลการลงทะเบียนให้ส่งออก', true);
+                return;
+            }
+
+            // Define the data for CSV
+            const dataToExport = selectionData.map(s => ({
+                'ชื่อ-นามสกุล': s.StudentName,
+                'รหัสนักเรียน': s.StudentID,
+                'รหัสชมรม': s.ClubID,
+                'ชื่อชมรม': s.ClubName,
+                'เวลาลงทะเบียน': s.timestamp // Include timestamp from Firestore
+            }));
+
+            // Use PapaParse to unparse (convert JSON to CSV string)
+            const csv = Papa.unparse(dataToExport);
+
+            // Create a Blob and a download link
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            
+            link.setAttribute("href", url);
+            link.setAttribute("download", "club_enrollments_" + new Date().toISOString().slice(0, 10) + ".csv");
+            link.style.visibility = 'hidden';
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showModal('การส่งออกข้อมูล', 'ส่งออกข้อมูลการลงทะเบียนเป็นไฟล์ CSV เรียบร้อยแล้ว!', false);
+        }
+
+        // --- Gemini Feature 1: Enrollment Summary (same as previous) ---
+
+        window.generateEnrollmentSummary = async function() {
+            const summaryButton = document.getElementById('summarizeButton');
+            const summaryTextElement = document.getElementById('summaryText');
+
+            if (!isAuthReady) {
+                showModal('การเชื่อมต่อ', 'โปรดรอการเชื่อมต่อฐานข้อมูลก่อน', true);
+                return;
+            }
+
+            if (selectionData.length === 0) {
+                 summaryTextElement.innerHTML = '<span class="text-danger">ไม่มีข้อมูลการลงทะเบียนที่จะวิเคราะห์</span>';
+                 return;
+            }
+
+            // Prepare data for the prompt
+            const enrollmentDetails = clubs.map(c => {
+                const enrollment = selectionData.filter(s => s.ClubID === c.ClubID).length;
+                const remaining = c.Capacity - enrollment;
+                return `${c.ClubName} (ID: ${c.ClubID}) - ความจุ: ${c.Capacity}, ลงทะเบียน: ${enrollment}, คงเหลือ: ${remaining}`;
+            }).join('\n');
+            
+            const userQuery = `วิเคราะห์ข้อมูลการลงทะเบียนชมรมต่อไปนี้ และสรุปผลในรูปแบบย่อ (หนึ่งย่อหน้า) โดยเน้นที่ชมรมยอดนิยม, ชมรมที่ได้รับความนิยมน้อยที่สุด, และชมรมที่ใกล้เต็มความจุ (เหลือ < 5 ที่)
+
+            ข้อมูลการลงทะเบียน:
+            ${enrollmentDetails}`;
+
+            summaryButton.disabled = true;
+            summaryButton.textContent = '✨ AI กำลังวิเคราะห์...';
+            summaryTextElement.innerHTML = '<div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div> กำลังสร้างรายงาน...';
+
+            try {
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    systemInstruction: {
+                        parts: [{ text: "Act as a school administrator analyst. Analyze the club enrollment data provided by the user and provide a concise, single-paragraph summary in Thai. Highlight the most popular club, the least popular club, and any clubs nearing full capacity (less than 5 spots left)." }]
+                    },
+                };
+
+                const response = await fetch(apiUrlText, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const result = await response.json();
+                const text = result.candidates?.[0]?.content?.parts?.[0]?.text || "ไม่สามารถสร้างรายงานสรุปได้";
+                
+                summaryTextElement.innerHTML = text;
+
+            } catch (error) {
+                console.error("Gemini API Error:", error);
+                summaryTextElement.innerHTML = '<span class="text-danger">เกิดข้อผิดพลาดในการเชื่อมต่อ AI: ไม่สามารถสร้างรายงานสรุปได้</span>';
+                showModal('ข้อผิดพลาด AI', 'ไม่สามารถเชื่อมต่อเพื่อสร้างรายงานสรุปได้ กรุณาตรวจสอบคอนโซล', true);
+            } finally {
+                summaryButton.disabled = false;
+                summaryButton.textContent = '✨ สรุปผลด้วย AI';
+            }
+        }
+
+        // --- Gemini Feature 2: Text-to-Speech (TTS) (same as previous) ---
+
+        window.playClubDescription = async function(clubId, event) {
+            const club = clubs.find(c => c.ClubID === clubId);
+            if (!club) return;
+            
+            // Get the button element that was clicked
+            const button = event.currentTarget;
+            button.disabled = true;
+
+            const textToSpeak = `ชมรม ${club.ClubName} รหัสชมรม ${club.ClubID} รายละเอียด: ${club.Description}`;
+
+            try {
+                // 1. Prepare Payload for TTS API
+                const payload = {
+                    contents: [{
+                        parts: [{ text: textToSpeak }]
+                    }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName: "Kore" } // Using a clear voice
+                            }
+                        }
+                    },
+                    model: "gemini-2.5-flash-preview-tts"
+                };
+
+                // 2. Call TTS API
+                const response = await fetch(apiUrlTTS, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`TTS HTTP error! status: ${response.status}`);
+                }
+
+                const result = await response.json();
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType;
+
+                if (audioData && mimeType && mimeType.startsWith("audio/")) {
+                    const sampleRateMatch = mimeType.match(/rate=(\d+)/);
+                    const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1], 10) : 16000;
+                    
+                    const pcmData = base64ToArrayBuffer(audioData);
+                    // API returns signed PCM16 audio data.
+                    const pcm16 = new Int16Array(pcmData);
+                    const wavBlob = pcmToWav(pcm16, sampleRate);
+                    const audioUrl = URL.createObjectURL(wavBlob);
+                    
+                    // 3. Play Audio
+                    const audio = new Audio(audioUrl);
+                    audio.play().catch(e => console.error("Audio play error:", e));
+                    audio.onended = () => {
+                        URL.revokeObjectURL(audioUrl);
+                        button.disabled = false;
+                    };
+                } else {
+                    throw new Error("Invalid audio response structure from TTS API.");
+                }
+
+            } catch (error) {
+                console.error("TTS Error:", error);
+                showModal('ข้อผิดพลาด TTS', 'ไม่สามารถสร้างเสียงอ่านได้ (TTS API Error)', true);
+                button.disabled = false;
+            }
+        }
+
+        // --- Initialization ---
+        window.onload = () => {
+            initializeClubs(); // Load club data from Google Sheet or fallback
+            setupFirebase();   // Start Firebase connection and data listening
+        };
+
+        // Make TTS utility functions accessible globally from inline HTML
+        window.base64ToArrayBuffer = base64ToArrayBuffer;
+        window.pcmToWav = pcmToWav;
+
+    </script>
+</body>
+</html>
